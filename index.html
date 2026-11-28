@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>空中機動シューター ワイヤー版（試作）</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1430; font-family: system-ui, "Yu Gothic UI", sans-serif; color: #e8f0ff; user-select: none; }
+  #app canvas { display: block; }
+  .hud { position: fixed; pointer-events: none; text-shadow: 0 1px 3px #000c, 0 0 8px #0007; } /* 11-20b: 昼の明るい画面でも読めるよう影 */
+  #crosshair { left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: #fff; box-shadow: 0 0 0 1px #0009; }
+  #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; opacity: .8; }
+  #crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; opacity: .8; }
+  #hitmark { left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 2px solid #ff6060; border-radius: 50%; opacity: 0; }
+  #hitmark.show { animation: fade .15s; }
+  #bottom { left: 24px; bottom: 24px; width: 320px; font-size: 13px; }
+  .bar { height: 10px; background: #ffffff22; margin: 4px 0 10px; border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #60e0a0; }
+  #dash { display: flex; gap: 6px; margin: 4px 0 10px; }
+  .pip { flex: 1; height: 12px; background: #ffffff22; border-radius: 3px; overflow: hidden; }
+  .pip i { display: block; height: 100%; width: 0; background: #60e0ff; }
+  #top { left: 0; right: 0; top: 16px; text-align: center; font-size: 15px; letter-spacing: .05em; }
+  #speed { right: 24px; top: 16px; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; opacity: .9; text-align: right; }
+  #speed small { display: block; font-size: 13px; font-weight: 600; opacity: .85; }
+  #crystals { color: #80ffff; margin-top: 4px; font-size: 13px; }
+  #center { left: 0; right: 0; top: 30%; text-align: center; }
+  #msg-main { font-size: 44px; font-weight: 700; letter-spacing: .1em; text-shadow: 0 0 18px #60a0ff; }
+  #msg-sub { font-size: 16px; margin-top: 8px; opacity: .85; }
+  #popup { left: 0; right: 0; top: 58%; text-align: center; font-size: 18px; font-weight: 700; color: #ffe080; opacity: 0; }
+  #popup.show { animation: pop .7s; }
+  #warp-hint { left: 50%; top: calc(50% + 26px); transform: translateX(-50%); font-size: 12px; color: #80ffff; opacity: 0; }
+  #flash { inset: 0; opacity: 0; }
+  #flash.hit { background: radial-gradient(transparent 40%, #ff000088); }
+  #flash.warp { background: radial-gradient(transparent 30%, #60ffff55); }
+  #flash.show { animation: fade .35s; }
+  #indicators { inset: 0; }
+  .edge { opacity: 0; }
+  #ult-wrap { left: 50%; bottom: 22px; transform: translateX(-50%); text-align: center; }
+  #ult { --p: 0%; width: 64px; height: 64px; border-radius: 50%; margin: 0 auto; display: grid; place-items: center;
+    background: radial-gradient(#0b1430 58%, transparent 60%), conic-gradient(#ffd060 var(--p), #ffffff22 0); font-weight: 700; font-size: 15px; }
+  #ult.ready { background: radial-gradient(#0b1430 58%, transparent 60%), conic-gradient(#ffd060 100%, #ffffff22 0); animation: ultpulse .8s infinite alternate; font-size: 24px; color: #ffe080; }
+  #ult.active { background: radial-gradient(#0b1430 58%, transparent 60%), conic-gradient(#ff8040 100%, #ffffff22 0); color: #ffb080; }
+  #ult-name { font-size: 11px; opacity: .75; margin-top: 4px; }
+  @keyframes ultpulse { from { box-shadow: 0 0 6px #ffd060; } to { box-shadow: 0 0 22px #ffd060; } }
+  #od-tint { inset: 0; opacity: 0; transition: opacity .25s; background: radial-gradient(transparent 50%, #6040ff44); mix-blend-mode: screen; }
+  #locks { inset: 0; }
+  #scope { inset: 0; opacity: 0; background: radial-gradient(circle at 50% 50%, transparent 26%, #000a 27%, #000d 60%); }
+  #weapon { margin-top: 6px; font-size: 13px; opacity: .85; }
+  .lock { position: absolute; left: 0; top: 0; width: 26px; height: 26px; border: 2px solid #ff6040; display: none; box-shadow: 0 0 8px #ff6040; }
+  #lock-hint { left: 0; right: 0; top: 64%; text-align: center; color: #ffb080; font-weight: 700; opacity: 0; }
+  #edge-l { left: 0; top: 0; bottom: 0; width: 90px; background: linear-gradient(90deg, #ff2030aa, transparent); }
+  #edge-r { right: 0; top: 0; bottom: 0; width: 90px; background: linear-gradient(270deg, #ff2030aa, transparent); }
+  #edge-t { left: 0; right: 0; top: 0; height: 70px; background: linear-gradient(180deg, #ff2030aa, transparent); }
+  #edge-b { left: 0; right: 0; bottom: 0; height: 70px; background: linear-gradient(0deg, #ff2030aa, transparent); }
+  #alert { left: 0; right: 0; top: 108px; text-align: center; font-size: 18px; font-weight: 700; color: #ff5060; letter-spacing: .1em; text-shadow: 0 0 10px #ff0020; opacity: 0; }
+  .ind { position: absolute; left: 0; top: 0; width: 0; height: 0; border-style: solid; border-color: transparent; display: none; filter: drop-shadow(0 0 4px #000a); }
+  #help { right: 20px; bottom: 20px; font-size: 12px; line-height: 1.7; opacity: .7; text-align: right; }
+  .overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #050a1ccc; cursor: pointer; }
+  .overlay h1 { margin: 0 0 12px; letter-spacing: .1em; }
+  /* ラン（分岐マップ・報酬・武器選択・進化） */
+  #run { cursor: default; background: #050a1cf7; }
+  #run-box { width: min(860px, 96vw); text-align: center; }
+  #run-sub { min-height: 1.2em; }
+  #run-foot { margin-top: 14px; font-size: 13px; opacity: .75; }
+  .map { width: min(560px, 92vw); height: auto; }
+  .map .road { stroke: #4a6ab8; stroke-width: 3; }
+  .map .road.walked { stroke: #e8f0ff; stroke-width: 5; }
+  .map .mid { stroke: #ffd060; stroke-width: 2; stroke-dasharray: 8 6; opacity: .8; }
+  .map .midt { fill: #ffd060; font-size: 13px; text-anchor: end; }
+  .map .node circle { stroke: #0b1430; stroke-width: 3; }
+  .map .node text { fill: #0b1430; font-size: 17px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+  .map .node.fight circle { fill: #7aa8ff; } .map .node.elite circle { fill: #ff6a6a; } .map .node.rest circle { fill: #6ae0a8; }
+  .map .node.boss circle { fill: #ff3070; } .map .node.boss text { fill: #fff; font-size: 18px; }
+  .map .node.past { opacity: .35; }
+  .map .node.visited circle { stroke: #ffffff; stroke-width: 4; }
+  .map .node.avail { cursor: pointer; }
+  .map .node.avail circle { stroke: #fff6c0; animation: availpulse .7s infinite alternate; }
+  .map .node.avail:hover circle { stroke: #ffffff; stroke-width: 8; }
+  @keyframes availpulse { from { stroke-width: 3; } to { stroke-width: 8; } }
+  .legend { font-size: 13px; opacity: .8; margin-top: 6px; }
+  .cards { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+  .card { width: 190px; min-height: 150px; padding: 16px 14px; border: 2px solid #4a6ac0; border-radius: 10px; background: #0f1c44; color: #e8f0ff;
+    font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 10px; text-align: left; }
+  .card b { font-size: 20px; color: #ffe080; } .card span { font-size: 14px; line-height: 1.5; opacity: .9; }
+  .card:hover { border-color: #ffe080; background: #18295c; transform: translateY(-3px); }
+  #boss-wrap { margin-top: 8px; font-size: 13px; color: #ff90b0; }
+  #boss-bar { width: 360px; height: 10px; margin: 4px auto 0; background: #ffffff22; border-radius: 5px; overflow: hidden; }
+  #boss-fill { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff3070, #ff90b0); }
+  .overlay p { margin: 4px; opacity: .85; }
+  /* 装備選択（テストプレイ用）。ランでは最初のマップの下、単発ステージでは開始画面。この枠の中のクリックでは開始しない */
+  .pick { margin: 12px auto 6px; padding: 10px 16px; max-width: 780px; background: #0b1430ee; border: 1px solid #ffffff22; border-radius: 8px; cursor: default; text-align: left; }
+  .pick .note { margin-top: 6px; font-size: 12px; opacity: .75; }
+  #run-body.with-pick .map { width: min(400px, 92vw); }
+  .pick .row { display: flex; align-items: flex-start; gap: 10px; margin: 6px 0; }
+  .pick .lab { width: 6.5em; flex: none; white-space: nowrap; padding-top: 6px; font-size: 13px; opacity: .75; text-align: right; }
+  .pick .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pick button { font: inherit; font-size: 13px; color: #e8f0ff; background: #ffffff14; border: 1px solid #ffffff33; border-radius: 5px; padding: 5px 10px; cursor: pointer; }
+  .pick button:hover:not(:disabled) { background: #ffffff2a; }
+  .pick button.on { background: #3a6cff; border-color: #9ab8ff; }
+  .pick button:disabled { cursor: default; opacity: .7; }
+  @keyframes fade { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes pop { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-20px); } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<canvas class="hud" id="speedlines" style="inset:0"></canvas>
+<div class="hud" id="crosshair"></div>
+<div class="hud" id="hitmark"></div>
+<div class="hud" id="warp-hint">右クリックでワープ</div>
+<div class="hud" id="speed"></div>
+<div class="hud" id="top"><div id="stage"></div><div id="crystals"></div><div id="boss-wrap" style="display:none">ボス<div id="boss-bar"><i id="boss-fill"></i></div></div></div>
+<div class="hud" id="center"><div id="msg-main"></div><div id="msg-sub"></div></div>
+<div class="hud" id="popup"></div>
+<div class="hud" id="flash"></div>
+<div class="hud" id="indicators"></div>
+<div class="hud edge" id="edge-l"></div><div class="hud edge" id="edge-r"></div><div class="hud edge" id="edge-t"></div><div class="hud edge" id="edge-b"></div>
+<div class="hud" id="alert"></div>
+<div class="hud" id="od-tint"></div>
+<div class="hud" id="scope"></div>
+<div class="hud" id="locks"></div>
+<div class="hud" id="lock-hint">ロックオン中 — Q で発射</div>
+<div class="hud" id="ult-wrap"><div id="ult"><span id="ult-text">0%</span></div><div id="ult-name"></div></div>
+<div class="hud" id="bottom">
+  HP<div class="bar"><i id="hp-fill"></i></div>
+  ガス<div id="dash"></div>
+  <div id="jumps"></div>
+  <div id="weapon"></div>
+  <div id="augs"></div>
+</div>
+<div class="hud" id="help">
+  WASD 移動 ／ マウス 視点 ／ 左クリック 攻撃（ライフルは長押しで覗き、離して撃つ）<br>
+  右クリック長押し ワイヤー（何に刺しても巻き取って振り子。結晶は巻き取り切ると回収）、離すと飛ぶ<br>
+  Shift ガス噴射 ／ Space 空中ジャンプ（ガスを使う） ／ C 急降下 ／ Q ウルト<br>
+  ガスは時間では戻らない：敵を倒す・スイングで速く飛ぶ・結晶の回収で戻る<br>
+  Esc 一時停止 ／ R やり直し ／ M 消音
+</div>
+<div class="overlay" id="start"><h1>空中機動シューター</h1><p>ワイヤー版（試作）</p>
+  <div class="pick" id="loadout">
+    <div class="row"><span class="lab">武器</span><div class="opts" id="pick-weapon"></div></div>
+    <div class="row"><span class="lab">強化</span><div class="opts" id="pick-up"></div></div>
+    <div class="row"><span class="lab">ウルト</span><div class="opts" id="pick-ult"></div></div>
+    <div class="row"><span class="lab">オーグメント</span><div class="opts" id="pick-aug"></div></div>
+    <div class="note" id="pick-note"></div>
+  </div>
+  <p>クリックで開始</p></div>
+<div class="overlay" id="pause" style="display:none"><h1>一時停止</h1><p>クリックで再開</p></div>
+<div class="overlay" id="run" style="display:none"><div id="run-box"><h1 id="run-title"></h1><p id="run-sub"></p><div id="run-body"></div><p id="run-foot"></p></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<!-- ?rseed=N: Math.random を種 N で固定（比較の撮影・計測で敵や演出の乱数をそろえる。11-20e） -->
+<script>(function () { var m = /[?&]rseed=(\d+)/.exec(location.search); if (!m) return; var s = Number(m[1]) || 1;
+  Math.random = function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; })();</script>
+<script src="src/config.js"></script>
+<script src="src/logic.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/scenery.js"></script>
+<script src="src/plot.js"></script>
+<!-- game.js は plot.js が始める（?plot=1 のときは見本の区画の素材を読み終えてから。11-20e） -->
+<script>Plot.boot('src/game.js');</script>
+</body>
+</html>
