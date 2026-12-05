@@ -67,6 +67,20 @@
   }
 
   // 線分 a→b と点 p の最短距離（弾の 1 フレーム移動に対する当たり・ニアミス判定）
+  // マウスで見回す 1 回ぶんの動き（画素）を受けるか（11-29）。
+  // Windows の Chrome では、マウスを画面に固定している間に、まれに数百〜数千画素の飛び値が 1 回だけ届く。
+  // そのまま足すと縦の角度が上限に張り付き、視点が急に真上・真下を向く。
+  //   受ける: 縦横とも free 画素以下か、直前の動きの ratio 倍＋free 以下（手の動きは数フレームかけて速くなるので、速い振りは通る）
+  //   捨てる: それを超える 1 回、数でない値、固定した直後の st.skip 回。前の動きから resetMs 以上たっていれば「直前の動き」は 0 とみなす
+  // st = { skip, last, lastT, dropped }（呼ぶ側が持つ。捨てた回は last を変えない）
+  function mouseLookAccept(dx, dy, now, st, o) {
+    if (st.skip > 0) { st.skip--; st.dropped++; return false; }
+    const m = Math.max(Math.abs(dx), Math.abs(dy));
+    const last = now - st.lastT > o.resetMs ? 0 : st.last;
+    if (!(m <= o.free || m <= last * o.ratio + o.free)) { st.dropped++; return false; } // NaN もここで捨てる
+    st.last = m; st.lastT = now; return true;
+  }
+
   function segmentPointDistance(a, b, p) {
     const ab = sub(b, a);
     const l2 = dot(ab, ab);
@@ -205,7 +219,7 @@
     return { waves };
   }
 
-  const L = { ropeConstrain, sub, dot, len, norm, pickWarpTarget, rechargeGauge, tierValue, chainCost, jumpsAffordable, reflect, boxFaceNormal, wallKickVelocity, pickDistinct, dashDirection, segmentPointDistance,
+  const L = { ropeConstrain, sub, dot, len, norm, pickWarpTarget, rechargeGauge, tierValue, chainCost, jumpsAffordable, reflect, boxFaceNormal, wallKickVelocity, pickDistinct, dashDirection, segmentPointDistance, mouseLookAccept,
     classifyBulletPass, expandWave, pushCrystal, fanDirections, edgeIndicator, makeRng, generateActMap, nextChoices, buildFight };
   if (typeof module !== 'undefined') module.exports = L; else root.Logic = L;
 })(this);

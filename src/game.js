@@ -42,21 +42,31 @@
     if (ui.open) return;
     if (!locked) {
       if (!started && e.target.closest && e.target.closest('.pick')) return; // 開始画面の装備選択の枠の中では開始しない
-      canvas.requestPointerLock(); return;
+      lockPointer(); return;
     }
     if (e.button === 0) mouseLeft = true;
     if (e.button === 2) wireHeld = true;
   });
+  // マウスを画面に固定する。生の動き（unadjustedMovement）を頼み、使えなければ普通に固定する（11-29）
+  function lockPointer() {
+    const plain = () => { try { const q = canvas.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } catch (e) { /* 固定できなくても続ける */ } };
+    if (!C.camera.rawMouse) return plain();
+    let p = null;
+    try { p = canvas.requestPointerLock({ unadjustedMovement: true }); } catch (e) { return plain(); }
+    if (p && p.catch) p.catch(() => plain());
+  }
+  const look = { skip: 0, last: 0, lastT: 0, dropped: 0 }; // マウスの飛び値を捨てる係の状態（L.mouseLookAccept）
   document.addEventListener('mouseup', (e) => { if (e.button === 0) mouseLeft = false; if (e.button === 2) wireHeld = false; });
   document.addEventListener('pointerlockchange', () => {
     locked = document.pointerLockElement === canvas;
-    if (locked) started = true;
+    if (locked) { started = true; look.skip = C.camera.mouseSpike.skip; look.last = 0; } // 固定した直後の 1 回は、固定前の位置からの差が混じるので捨てる
     if (!locked) { mouseLeft = false; wireHeld = false; }
     hud.pause.style.display = (!locked && started && !ui.open) ? 'flex' : 'none';
     hud.start.style.display = (started || ui.open) ? 'none' : 'flex';
   });
   document.addEventListener('mousemove', (e) => {
     if (!locked) return;
+    if (!L.mouseLookAccept(e.movementX, e.movementY, performance.now(), look, C.camera.mouseSpike)) return; // 飛び値は捨てる（11-29）
     const sens = C.camera.sensitivity * (1 - weapon.zoom() * (1 - C.weapons.rifle.zoomSens));
     player.yaw -= e.movementX * sens;
     player.pitch -= e.movementY * sens;
@@ -1332,7 +1342,7 @@
         : Object.assign(L.buildFight(this.act, node.r, node.type, this.rng, RC.fights), { name: A.name + '  ' + (node.r + 1) + '段目 ' + TYPE_NAME[node.type], crystal: A.crystal });
       const spec = Object.assign(spec0, scale);
       ui.close(); stage.startSpec(spec);
-      if (params.get('smoke') !== '1') canvas.requestPointerLock();
+      if (params.get('smoke') !== '1') lockPointer();
     },
     onFightClear() {
       this.fights++;
@@ -2359,7 +2369,7 @@
         if (times.length && times.length % 15 === 0) {
           const a = times.slice().sort((p, q) => p - q), avg = a.reduce((p, q) => p + q, 0) / a.length;
           perfEl.textContent = 'frame ' + avg.toFixed(1) + 'ms avg / ' + a[Math.floor(a.length * 0.95)].toFixed(1) + ' p95 / ' + a[a.length - 1].toFixed(1) + ' max\n'
-            + innerWidth + 'x' + innerHeight + ' x' + renderer.getPixelRatio() + '  ' + (window.Plot && Plot.on ? 'plot ' + Plot.mode : '');
+            + innerWidth + 'x' + innerHeight + ' x' + renderer.getPixelRatio() + '  ' + (window.Plot && Plot.on ? 'plot ' + Plot.mode : '') + '\nmouse spikes dropped ' + look.dropped;
         }
       },
       // 1 フレーム進めて描く（dt はゲーム内の秒）。fn(i, dt) で自機を動かす

@@ -281,6 +281,10 @@
       speedFov: 0.35, speedFovMax: 24, // 速度に連動して視野角を広げる（超過速度×係数、上限）
       wireRoll: 0.006,       // ワイヤー中に横速度で画面を傾ける量
       sensitivity: 0.0022,
+      // マウスの飛び値を捨てる（11-29。「カメラが急に真上や真下を向く」）。logic.js の mouseLookAccept。
+      // 1 回の動きが縦横とも free 画素以下か、直前（resetMs 以内）の動きの ratio 倍＋free 以下なら受ける。固定した直後の skip 回は捨てる
+      mouseSpike: { free: 100, ratio: 3, resetMs: 100, skip: 1 },
+      rawMouse: true,        // マウスを固定するとき、OS の加速を通さない生の動きを頼む（unadjustedMovement。飛び値の主な出どころ）。使えないブラウザでは今まで通り
     },
     bullet: {
       damage: 10,
